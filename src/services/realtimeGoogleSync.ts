@@ -1248,8 +1248,12 @@ export async function pullDataFromGoogleAppsScript(appsScriptUrl: string): Promi
         DeliveryStatus: rawDelivery === 'مستلم' ? 'مستلم' : rawDelivery === 'غير مستلم' ? 'غير مستلم' : undefined,
         Priority: (r.Priority || r['الأسبقية'] || 'عام') as any,
         Details: String(r.Details || r['الموضوع / تفاصيل الطلب'] || '').trim(),
-        OutgoingNumber: (r.OutgoingNumber || r['العدد / الصادر']) ? String(r.OutgoingNumber || r['العدد / الصادر']).trim() : undefined,
-        OutgoingDate: (r.OutgoingDate || r['تاريخ الصادر']) ? String(r.OutgoingDate || r['تاريخ الصادر']).trim() : undefined,
+        OutgoingNumber: (r.outgoing_number || r.OutgoingNumber || r['العدد / الصادر'])
+          ? String(r.outgoing_number || r.OutgoingNumber || r['العدد / الصادر']).trim()
+          : undefined,
+        OutgoingDate: (r.outgoing_date || r.OutgoingDate || r['تاريخ الصادر'])
+          ? String(r.outgoing_date || r.OutgoingDate || r['تاريخ الصادر']).trim()
+          : undefined,
         Address: (r.Address || r['العنوان / السكن']) ? String(r.Address || r['العنوان / السكن']).trim() : undefined,
         ResidentialArea: r.ResidentialArea ? String(r.ResidentialArea).trim() : undefined,
         ReferralSource: (r.ReferralSource || r['المعرف / التزكية']) ? String(r.ReferralSource || r['المعرف / التزكية']).trim() : undefined,

@@ -46,7 +46,8 @@ import { SearchableSelect } from './SearchableSelect';
 import { DHI_QAR_DISTRICTS, IRAQI_MINISTRIES, DEFAULT_CLANS } from './ReceptionModule';
 import { printSingleOutgoingReceipt, printCollectiveOutgoingReceipt } from '../utils/printReceiptHelper';
 import { GoogleDriveArchiveModal } from './GoogleDriveArchiveModal';
-import { computeNextOutgoingNumber, extractOutgoingSequence, MAX_VALID_OUTGOING_SEQ } from '../utils/outgoingNumberHelper';
+import { computeNextOutgoingNumber, extractOutgoingSequence, MAX_VALID_OUTGOING_SEQ, normalizeDateForInput } from '../utils/outgoingNumberHelper';
+import { pushCloudSyncAlert } from '../services/cloudSyncAlerts';
 import {
   getLocalTodayIsoDate,
   isCitizenArchivedInSection,
@@ -189,12 +190,14 @@ export const DailyWorkAdminSection: React.FC<DailyWorkAdminSectionProps> = ({
     const cleanName = (citizenNameStr || '').trim();
     const cleanRaw = (outgoingNumberStr || '').trim();
     const preserveMode = systemSettings?.outgoingBaselineMode || 'auto';
+    const nowIso = new Date().toISOString();
     if (isSuq) {
       const cur = Number(systemSettings?.lastOutgoingNumberSuq) || 0;
       if (cur > MAX_VALID_OUTGOING_SEQ || seq >= cur) {
         updateSystemSettings({
           lastOutgoingNumberSuq: seq,
           outgoingBaselineMode: preserveMode,
+          outgoingBaselineSetAt: nowIso,
           ...(cleanName ? { lastRegisteredName: cleanName } : {}),
           ...(cleanRaw ? { lastOutgoingRaw: cleanRaw } : {})
         });
@@ -205,6 +208,7 @@ export const DailyWorkAdminSection: React.FC<DailyWorkAdminSectionProps> = ({
         updateSystemSettings({
           lastOutgoingNumberNasiriyah: seq,
           outgoingBaselineMode: preserveMode,
+          outgoingBaselineSetAt: nowIso,
           ...(cleanName ? { lastRegisteredName: cleanName } : {}),
           ...(cleanRaw ? { lastOutgoingRaw: cleanRaw } : {})
         });
@@ -341,9 +345,15 @@ export const DailyWorkAdminSection: React.FC<DailyWorkAdminSectionProps> = ({
       if (ok) {
         setIsEditingManualCounter(false);
         setManualCounterInput('');
+        pushCloudSyncAlert({
+          severity: 'success',
+          target: 'firebase',
+          title: 'تم تحديث البيانات في قاعدة البيانات بنجاح',
+          message: `تم تثبيت رقم الصادر (${parsed.seq})${cleanDate ? ` والتاريخ (${cleanDate})` : ''} بنجاح.`
+        });
         showBlockBanner(
           'success',
-          `تم الحفظ في قاعدة البيانات بنجاح — رقم الصادر (${parsed.seq}) والتسلسل التلقائي سيبدأ الآن من (${parsed.seq + 1})، ${
+          `تم تحديث البيانات في قاعدة البيانات بنجاح — رقم الصادر (${parsed.seq}) والتسلسل التلقائي سيبدأ الآن من (${parsed.seq + 1})، ${
             cleanDate ? `والتاريخ المضبوط (${cleanDate})` : `والتاريخ تلقائي (${getLocalTodayIsoDate()})`
           }.`
         );
@@ -521,7 +531,9 @@ export const DailyWorkAdminSection: React.FC<DailyWorkAdminSectionProps> = ({
   // Open "إكمال الطلب"
   const handleOpenCompleteRequest = (citizen: Citizen, req?: OfficeRequest, overrideBlocked: boolean = false) => {
     const defaultDate = getDefaultAdminOutgoingDate();
-    const initialOutgoing = req?.OutgoingNumber || generateOutgoingNumber();
+    const savedOutgoing = (req?.OutgoingNumber && String(req.OutgoingNumber).trim()) || '';
+    const savedDate = normalizeDateForInput(req?.OutgoingDate);
+    const initialOutgoing = savedOutgoing || generateOutgoingNumber();
 
     setAllowBlockedOverride(overrideBlocked);
     setCompletingTarget({ citizen, request: req });
@@ -529,7 +541,7 @@ export const DailyWorkAdminSection: React.FC<DailyWorkAdminSectionProps> = ({
     setFormEntity(req?.Entity || 'مجلس الوزراء / الدوائر ذات العلاقة');
     setFormSubject(req?.Details || '');
     setFormOutgoingNumber(initialOutgoing);
-    setFormOutgoingDate((req?.OutgoingDate && req.OutgoingDate.trim()) || defaultDate);
+    setFormOutgoingDate(savedDate || defaultDate);
     setFormPhone(citizen.Phone1 || req?.CitizenPhone || '');
     setFormReferrer(citizen.ReferralSource || req?.ReferralSource || 'مباشر - قسم الاستعلامات');
     setFormAddress(citizen.District ? `${citizen.District} ${citizen.SubDistrict || ''}`.trim() : (req?.Address || 'ذي قار'));
@@ -566,8 +578,10 @@ export const DailyWorkAdminSection: React.FC<DailyWorkAdminSectionProps> = ({
         `تم إكمال الطلب بحذر للمراجع المحظور (${bCit.FullName}) بصلاحية (${currentUser?.FullName || 'موظف الإدارة'}) — سبب الحظر المسجل: ${bCit.BlockReason || 'غير محدد'}`
       );
     }
-    const finalOutgoingNumber = formOutgoingNumber.trim() || generateOutgoingNumber();
-    const finalOutgoingDate = formOutgoingDate.trim() || getLocalTodayIsoDate();
+    const existingSavedOut = (request?.OutgoingNumber && String(request.OutgoingNumber).trim()) || '';
+    const existingSavedDate = (request?.OutgoingDate && String(request.OutgoingDate).trim()) || '';
+    const finalOutgoingNumber = formOutgoingNumber.trim() || existingSavedOut || generateOutgoingNumber();
+    const finalOutgoingDate = formOutgoingDate.trim() || existingSavedDate || getDefaultAdminOutgoingDate();
 
     // 1. Update citizen record
     const updatedCitizen: Citizen = {
@@ -747,8 +761,8 @@ export const DailyWorkAdminSection: React.FC<DailyWorkAdminSectionProps> = ({
     setEditReferralSource(citizen.ReferralSource || '');
     setEditEntity(req?.Entity || '');
     setEditDetails(req?.Details || '');
-    setEditOutgoingNumber(req?.OutgoingNumber || '');
-    setEditOutgoingDate((req?.OutgoingDate && req.OutgoingDate.trim()) || getDefaultAdminOutgoingDate());
+    setEditOutgoingNumber((req?.OutgoingNumber && String(req.OutgoingNumber).trim()) || '');
+    setEditOutgoingDate(normalizeDateForInput(req?.OutgoingDate));
     setEditProcessingStatus((req?.ProcessingStatus as ProcessingStatus) || 'منجز');
     setEditPriority((req?.Priority as Priority) || 'عام');
     setEditOtherNotes(req?.OtherNotes || req?.DeputyNotes || '');
@@ -777,7 +791,12 @@ export const DailyWorkAdminSection: React.FC<DailyWorkAdminSectionProps> = ({
 
     if (request) {
       const cleanEditOutgoing = editOutgoingNumber.trim();
-      const resolvedEditDate = editOutgoingDate.trim() || getLocalTodayIsoDate();
+      const cleanEditDate = editOutgoingDate.trim();
+      const existingDate = (request.OutgoingDate && String(request.OutgoingDate).trim()) || '';
+      const resolvedEditDate =
+        cleanEditDate ||
+        existingDate ||
+        (cleanEditOutgoing ? getDefaultAdminOutgoingDate() : '');
       updateRequest({
         ...request,
         CitizenName: editFullName.trim(),
@@ -785,7 +804,7 @@ export const DailyWorkAdminSection: React.FC<DailyWorkAdminSectionProps> = ({
         Entity: editEntity.trim(),
         Details: editDetails.trim(),
         OutgoingNumber: cleanEditOutgoing || undefined,
-        OutgoingDate: cleanEditOutgoing || editOutgoingDate.trim() ? resolvedEditDate : request.OutgoingDate || getLocalTodayIsoDate(),
+        OutgoingDate: resolvedEditDate || undefined,
         ProcessingStatus: editProcessingStatus,
         Priority: editPriority,
         OtherNotes: editOtherNotes.trim() || undefined

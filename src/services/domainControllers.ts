@@ -173,7 +173,8 @@ export const adminRequestsDomain = {
   async saveRequest(
     request: OfficeRequest,
     action: RealtimeActionType,
-    ctx: CloudConnectionContext
+    ctx: CloudConnectionContext,
+    options?: { showSuccessToast?: boolean }
   ): Promise<DualWriteOutcome> {
     return executeFirestoreOperation({
       entityLabel: `المعاملة: ${request.Request_ID}`,
@@ -181,7 +182,9 @@ export const adminRequestsDomain = {
       backgroundSheetsOp: () =>
         pushToGoogleSheetsRealtime('requests', request, action, ctx.appsScriptUrl, ctx.googleSheetId, {
           backgroundBackup: true
-        })
+        }),
+      silentSuccess: !options?.showSuccessToast,
+      actionType: action === 'update' ? 'update' : 'save'
     });
   },
 

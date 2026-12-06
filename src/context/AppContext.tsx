@@ -1012,16 +1012,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         // Only suppress IDs with an active in-flight local delete (20s TTL), NEVER hide live server docs behind stale tombstones!
         const activeLocalDeletes = getActiveLocallyPendingDeletes();
         const nowMs = Date.now();
-        const incomingIdSet = new Set(
-          incoming
-            .map(item => String(item?.[idKey] || '').trim())
-            .filter(Boolean)
-        );
+        const incomingById = new Map<string, T>();
+        for (const item of incoming) {
+          const id = String(item?.[idKey] || '').trim();
+          if (id) incomingById.set(id, item);
+        }
         const recentOptimistic = prev.filter(item => {
           const id = String(item?.[idKey] || '').trim();
-          if (!id || incomingIdSet.has(id) || activeLocalDeletes.has(id)) return false;
-          const ts = getRecordTimestamp(item);
-          return ts > 0 && nowMs - ts < 10000;
+          if (!id || activeLocalDeletes.has(id)) return false;
+          const localTs = getRecordTimestamp(item);
+          if (localTs <= 0 || nowMs - localTs >= 12000) return false;
+          const serverItem = incomingById.get(id);
+          if (!serverItem) return true;
+          const serverTs = getRecordTimestamp(serverItem);
+          // Protect a freshly saved local edit (e.g. OutgoingNumber/OutgoingDate) if strictly newer than an older snapshot
+          return localTs > serverTs;
         });
         return merger(recentOptimistic, incoming, activeLocalDeletes);
       }
@@ -3022,10 +3027,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // Real-time broadcast to same-browser tabs
     emitServerMutation('requests', 'upsert', { item: sanitizeRequestsForStorage([newRequest])[0] || newRequest });
 
-    // Serialized Primary Save directly to Firebase Firestore (requests + unified referrers) with transparent diagnostics
+    // Serialized Primary Save directly to Supabase (`requests` + unified referrers) with transparent diagnostics
+    const hasExplicitOutgoing = Boolean(
+      (newRequest.OutgoingNumber && String(newRequest.OutgoingNumber).trim()) ||
+      (newRequest.OutgoingDate && String(newRequest.OutgoingDate).trim())
+    );
     enqueueSerializedSave(`request::${candidate}`, async () => {
       try {
-        const outcome = await adminRequestsDomain.saveRequest(newRequest, 'insert', getCloudCtx());
+        const outcome = await adminRequestsDomain.saveRequest(newRequest, 'insert', getCloudCtx(), {
+          showSuccessToast: hasExplicitOutgoing
+        });
         if (!outcome.firebaseOk) {
           const reason = outcome.firebaseError || 'تعذر حفظ المعاملة في قاعدة البيانات.';
           setFirestoreLastSaveError(`فشل حفظ المعاملة (${candidate}) للمراجع (${newRequest.CitizenName}): ${reason}`);
@@ -3063,10 +3074,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateRequest = (req: OfficeRequest) => {
     const prevReq = (requestsRef.current || requests).find(r => r.Request_ID === req.Request_ID);
+    const cleanOutgoingNumber = req.OutgoingNumber !== undefined ? String(req.OutgoingNumber || '').trim() : undefined;
+    const cleanOutgoingDate = req.OutgoingDate !== undefined ? String(req.OutgoingDate || '').trim() : undefined;
     const updatedReq: OfficeRequest = {
       ...req,
+      ...(cleanOutgoingNumber ? { OutgoingNumber: cleanOutgoingNumber } : { OutgoingNumber: undefined }),
+      ...(cleanOutgoingDate ? { OutgoingDate: cleanOutgoingDate } : { OutgoingDate: undefined }),
       UpdatedAt: new Date().toISOString()
     };
+    const prevOutNum = String(prevReq?.OutgoingNumber || '').trim();
+    const prevOutDate = String(prevReq?.OutgoingDate || '').trim();
+    const nextOutNum = String(updatedReq.OutgoingNumber || '').trim();
+    const nextOutDate = String(updatedReq.OutgoingDate || '').trim();
+    const outgoingChanged =
+      (nextOutNum !== prevOutNum && Boolean(nextOutNum || prevOutNum)) ||
+      (nextOutDate !== prevOutDate && Boolean(nextOutDate || prevOutDate));
+
     setRequests(prev => {
       const nextList = prev.map(r => r.Request_ID === req.Request_ID ? updatedReq : r);
       requestsRef.current = nextList;
@@ -3112,9 +3135,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     emitServerMutation('requests', 'upsert', { item: sanitizeRequestsForStorage([updatedReq])[0] || updatedReq });
     
-    // Serialized Primary Save directly to Firebase Firestore
+    // Serialized Primary Save directly to Supabase (`requests`) + background backup sync
     enqueueSerializedSave(`request::${updatedReq.Request_ID}`, async () => {
-      await adminRequestsDomain.saveRequest(updatedReq, 'update', getCloudCtx()).catch(() => {});
+      await adminRequestsDomain.saveRequest(updatedReq, 'update', getCloudCtx(), {
+        showSuccessToast: outgoingChanged
+      }).catch(() => {});
       if (updatedReq.ReferralSource) {
         fsSyncReferrer(updatedReq.ReferralSource).catch(() => {});
       }

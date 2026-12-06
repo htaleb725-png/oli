@@ -548,6 +548,9 @@ export function sanitizeRequestForFirestore(req: OfficeRequest): OfficeRequest &
   const resolvedArchivedBy = clipStr(req.ArchivedBy || req.archivedBy, 150) || '';
   const resolvedIsArchived = req.IsArchived === true;
 
+  const resolvedOutgoingNumber = clipStr(req.OutgoingNumber ?? (req as any).outgoing_number, 160);
+  const resolvedOutgoingDate = clipStr(req.OutgoingDate ?? (req as any).outgoing_date, 100);
+
   const copy: any = {
     ...req,
     Request_ID: safeReqId,
@@ -575,6 +578,20 @@ export function sanitizeRequestForFirestore(req: OfficeRequest): OfficeRequest &
     UpdatedAt: nowIso,
     updatedAt: nowIso
   };
+  if (resolvedOutgoingNumber) {
+    copy.OutgoingNumber = resolvedOutgoingNumber;
+    copy.outgoing_number = resolvedOutgoingNumber;
+  } else {
+    delete copy.OutgoingNumber;
+    delete copy.outgoing_number;
+  }
+  if (resolvedOutgoingDate) {
+    copy.OutgoingDate = resolvedOutgoingDate;
+    copy.outgoing_date = resolvedOutgoingDate;
+  } else {
+    delete copy.OutgoingDate;
+    delete copy.outgoing_date;
+  }
   if (resolvedPathType) {
     copy.pathType = resolvedPathType;
     copy.route = resolvedPathType;
@@ -614,6 +631,8 @@ export function sanitizeRequestForFirestore(req: OfficeRequest): OfficeRequest &
 function requestToSupabaseRow(req: OfficeRequest): Record<string, any> {
   const clean = sanitizeRequestForFirestore(req);
   const nowIso = new Date().toISOString();
+  const outgoingNumberVal = String(clean.OutgoingNumber || (clean as any).outgoing_number || '').trim();
+  const outgoingDateVal = String(clean.OutgoingDate || (clean as any).outgoing_date || '').trim();
   return {
     id: clean.Request_ID,
     request_id: clean.Request_ID,
@@ -629,8 +648,8 @@ function requestToSupabaseRow(req: OfficeRequest): Record<string, any> {
     reception_notes: clean.ReceptionNotes || null,
     director_notes: clean.DirectorNotes || null,
     other_notes: clean.OtherNotes || null,
-    outgoing_number: clean.OutgoingNumber || null,
-    outgoing_date: clean.OutgoingDate || null,
+    outgoing_number: outgoingNumberVal || null,
+    outgoing_date: outgoingDateVal || null,
     processing_status: clean.ProcessingStatus || 'قيد الإجراء',
     delivery_status: clean.DeliveryStatus || clean.RequestStatus || 'غير مستلم',
     priority: clean.Priority || 'عام',
@@ -697,12 +716,22 @@ function supabaseRowToRequest(row: any): OfficeRequest {
     ...(row?.other_notes || extra.OtherNotes
       ? { OtherNotes: String(row?.other_notes || extra.OtherNotes) }
       : {}),
-    ...(row?.outgoing_number || extra.OutgoingNumber
-      ? { OutgoingNumber: String(row?.outgoing_number || extra.OutgoingNumber).trim() }
-      : {}),
-    ...(row?.outgoing_date || extra.OutgoingDate
-      ? { OutgoingDate: String(row?.outgoing_date || extra.OutgoingDate).trim() }
-      : {}),
+    ...(() => {
+      const persistedNum = String(
+        (row?.outgoing_number !== undefined && row?.outgoing_number !== null && String(row.outgoing_number).trim())
+          ? row.outgoing_number
+          : (extra.OutgoingNumber || extra.outgoing_number || '')
+      ).trim();
+      const persistedDate = String(
+        (row?.outgoing_date !== undefined && row?.outgoing_date !== null && String(row.outgoing_date).trim())
+          ? row.outgoing_date
+          : (extra.OutgoingDate || extra.outgoing_date || '')
+      ).trim();
+      return {
+        ...(persistedNum ? { OutgoingNumber: persistedNum } : { OutgoingNumber: undefined }),
+        ...(persistedDate ? { OutgoingDate: persistedDate } : { OutgoingDate: undefined })
+      };
+    })(),
     ProcessingStatus: (row?.processing_status || extra.ProcessingStatus || 'قيد الإجراء') as any,
     DeliveryStatus: deliveryStatus as any,
     RequestStatus: (extra.RequestStatus || deliveryStatus) as any,
@@ -2577,10 +2606,22 @@ async function ensureTableHydrated(table: string, forceReload = false): Promise<
     if (error) {
       return { error };
     }
+    const prevMap = sharedTableCache.get(table);
     const map = new Map<string, any>();
     for (const r of rows) {
       const pk = getTablePrimaryKey(table, r);
       if (pk) map.set(pk, r);
+    }
+    // Preserve any locally written row that is strictly newer than the fetched snapshot
+    if (prevMap && prevMap.size > 0) {
+      prevMap.forEach((localRow, pk) => {
+        const fetched = map.get(pk);
+        const localTs = Date.parse(String(localRow?.updated_at || localRow?.extra?.UpdatedAt || '')) || 0;
+        const fetchedTs = Date.parse(String(fetched?.updated_at || fetched?.extra?.UpdatedAt || '')) || 0;
+        if (localTs > fetchedTs && Date.now() - localTs < 30_000) {
+          map.set(pk, localRow);
+        }
+      });
     }
     sharedTableCache.set(table, map);
     sharedTableLoaded.add(table);

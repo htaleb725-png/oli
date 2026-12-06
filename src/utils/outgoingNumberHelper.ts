@@ -748,14 +748,20 @@ export function computeNextOutgoingNumber(
   let candidatePoolForBest = effectiveCandidates;
 
   if (isManualBaseline) {
-    // Authoritative manual baseline (e.g. 3344): old historical records created BEFORE anchorMs
-    // MUST NOT override the manual starting point. Only records created/updated strictly AFTER
-    // the manual baseline was saved can advance it beyond effectiveBaseline.
+    // Authoritative manual baseline (e.g. 4293): old historical, rejected, invalid-name,
+    // or outlier records touched by a bulk sync MUST NEVER override the saved manual baseline on reload.
+    // Only valid, non-rejected, non-historical records strictly after anchorMs within a sane
+    // sequential window (+500) can advance the baseline beyond effectiveBaseline.
+    const MAX_MANUAL_ADVANCE_GAP = 500;
     const postAnchorCandidates =
       anchorMs > 0
         ? effectiveCandidates.filter((c) => {
+            if (c.request?.IsHistoricalImported) return false;
+            if (c.request?.ProcessingStatus === 'مرفوض' || c.request?.DirectorDecision === 'رفض') return false;
+            if (!isValidImportedCitizenName(c.citizenName)) return false;
+            if (c.seq < effectiveBaseline || c.seq > effectiveBaseline + MAX_MANUAL_ADVANCE_GAP) return false;
             const ts = parseCandidateTs(c);
-            return ts > anchorMs + 1000 && c.seq >= effectiveBaseline;
+            return ts > anchorMs + 1000;
           })
         : [];
     const postAnchorMax =
@@ -791,6 +797,17 @@ export function computeNextOutgoingNumber(
     for (const c of candidatePoolForBest) {
       if (c.seq === maxFound) {
         bestRecord = pickBetterCandidate(bestRecord, c);
+      }
+    }
+    if (!bestRecord) {
+      for (const c of effectiveCandidates) {
+        if (
+          c.seq === maxFound &&
+          isValidImportedCitizenName(c.citizenName) &&
+          c.request?.ProcessingStatus !== 'مرفوض'
+        ) {
+          bestRecord = pickBetterCandidate(bestRecord, c);
+        }
       }
     }
     if (!bestRecord && !isManualBaseline) {
@@ -832,6 +849,40 @@ export function computeNextOutgoingNumber(
     branchCode,
     lastOutgoingRecord: bestRecord
   };
+}
+
+/**
+ * Normalizes a persisted outgoing date string into HTML `<input type="date">` format (YYYY-MM-DD)
+ * without altering already-valid YYYY-MM-DD dates or replacing missing dates with today.
+ */
+export function normalizeDateForInput(raw?: string | null): string {
+  if (!raw) return '';
+  const s = String(raw)
+    .trim()
+    .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06f0));
+  if (!s) return '';
+  // Already exact YYYY-MM-DD -> keep verbatim!
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  // YYYY/MM/DD or YYYY-M-D
+  const ymd = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+  if (ymd) {
+    return `${ymd[1]}-${ymd[2].padStart(2, '0')}-${ymd[3].padStart(2, '0')}`;
+  }
+  // DD/MM/YYYY or DD-MM-YYYY
+  const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (dmy) {
+    return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+  }
+  // ISO timestamp string -> extract local date cleanly
+  const parsed = new Date(s);
+  if (!Number.isNaN(parsed.getTime())) {
+    const y = parsed.getFullYear();
+    const m = String(parsed.getMonth() + 1).padStart(2, '0');
+    const d = String(parsed.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return '';
 }
 
 /**

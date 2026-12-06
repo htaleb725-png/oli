@@ -55,7 +55,7 @@ import { SmartExcelImporterModal } from './SmartExcelImporterModal';
 import { SearchableSelect } from './SearchableSelect';
 import { PlusCircle, FileSpreadsheet, UploadCloud } from 'lucide-react';
 import { printImageIsolated, printSingleOutgoingReceipt } from '../utils/printReceiptHelper';
-import { computeNextOutgoingNumber, extractOutgoingSequence, MAX_VALID_OUTGOING_SEQ } from '../utils/outgoingNumberHelper';
+import { computeNextOutgoingNumber, extractOutgoingSequence, MAX_VALID_OUTGOING_SEQ, normalizeDateForInput } from '../utils/outgoingNumberHelper';
 import { getLocalTodayIsoDate } from '../utils/archiveHelper';
 
 export const AdminModule: React.FC = () => {
@@ -418,15 +418,20 @@ export const AdminModule: React.FC = () => {
       const finalName = editableCitizenName.trim() || editingRequest.CitizenName;
       const finalPhone = editableCitizenPhone.trim() || editingRequest.CitizenPhone;
       const editedOutgoingNum = formOutgoingNumber.trim();
-      const editedOutgoingDate = formOutgoingDate.trim() || getLocalTodayIsoDate();
+      const existingSavedDate = (editingRequest.OutgoingDate && String(editingRequest.OutgoingDate).trim()) || '';
+      const resolvedOutgoingNum = editedOutgoingNum || editingRequest.OutgoingNumber;
+      const resolvedOutgoingDate =
+        formOutgoingDate.trim() ||
+        existingSavedDate ||
+        (resolvedOutgoingNum ? ((systemSettings?.defaultOutgoingDate || '').trim() || getLocalTodayIsoDate()) : '');
 
       updateRequest({
         ...editingRequest,
         CitizenName: finalName,
         CitizenPhone: finalPhone,
         Entity: finalEntity,
-        OutgoingNumber: editedOutgoingNum || editingRequest.OutgoingNumber,
-        OutgoingDate: editedOutgoingNum || formOutgoingDate.trim() ? editedOutgoingDate : (editingRequest.OutgoingDate || getLocalTodayIsoDate()),
+        OutgoingNumber: resolvedOutgoingNum || undefined,
+        OutgoingDate: resolvedOutgoingDate || undefined,
         RequestStatus: requestStatus,
         ProcessingStatus: processingStatus,
         Priority: priority,
@@ -455,12 +460,14 @@ export const AdminModule: React.FC = () => {
         const editedSeq = extractOutgoingSequence(editedOutgoingNum).seq;
         if (editedSeq > 0 && editedSeq <= MAX_VALID_OUTGOING_SEQ) {
           const preserveMode = systemSettings?.outgoingBaselineMode || 'auto';
+          const nowIso = new Date().toISOString();
           if (systemSettings?.officeBranch === 'suq_al_shuyoukh') {
             const cur = Number(systemSettings?.lastOutgoingNumberSuq) || 0;
             if (cur > MAX_VALID_OUTGOING_SEQ || editedSeq >= cur) {
               updateSystemSettings({
                 lastOutgoingNumberSuq: editedSeq,
                 outgoingBaselineMode: preserveMode,
+                outgoingBaselineSetAt: nowIso,
                 lastRegisteredName: finalName,
                 lastOutgoingRaw: editedOutgoingNum
               });
@@ -471,6 +478,7 @@ export const AdminModule: React.FC = () => {
               updateSystemSettings({
                 lastOutgoingNumberNasiriyah: editedSeq,
                 outgoingBaselineMode: preserveMode,
+                outgoingBaselineSetAt: nowIso,
                 lastRegisteredName: finalName,
                 lastOutgoingRaw: editedOutgoingNum
               });
@@ -576,12 +584,14 @@ export const AdminModule: React.FC = () => {
       const nextSeq = extractOutgoingSequence(finalOutgoingNumber).seq;
       if (nextSeq > 0 && nextSeq <= MAX_VALID_OUTGOING_SEQ) {
         const preserveMode = systemSettings?.outgoingBaselineMode || 'auto';
+        const nowIso = new Date().toISOString();
         if (systemSettings?.officeBranch === 'suq_al_shuyoukh') {
           const cur = Number(systemSettings?.lastOutgoingNumberSuq) || 0;
           if (cur > MAX_VALID_OUTGOING_SEQ || nextSeq >= cur) {
             updateSystemSettings({
               lastOutgoingNumberSuq: nextSeq,
               outgoingBaselineMode: preserveMode,
+              outgoingBaselineSetAt: nowIso,
               lastRegisteredName: cleanName,
               lastOutgoingRaw: finalOutgoingNumber
             });
@@ -592,6 +602,7 @@ export const AdminModule: React.FC = () => {
             updateSystemSettings({
               lastOutgoingNumberNasiriyah: nextSeq,
               outgoingBaselineMode: preserveMode,
+              outgoingBaselineSetAt: nowIso,
               lastRegisteredName: cleanName,
               lastOutgoingRaw: finalOutgoingNumber
             });
@@ -673,8 +684,8 @@ export const AdminModule: React.FC = () => {
     setEditableCitizenName(req.CitizenName || '');
     setEditableCitizenPhone(req.CitizenPhone || '');
     setEntity(req.Entity);
-    setFormOutgoingNumber(req.OutgoingNumber || '');
-    setFormOutgoingDate((req.OutgoingDate && req.OutgoingDate.trim()) || (systemSettings?.defaultOutgoingDate || '').trim() || getLocalTodayIsoDate());
+    setFormOutgoingNumber((req.OutgoingNumber && String(req.OutgoingNumber).trim()) || '');
+    setFormOutgoingDate(normalizeDateForInput(req.OutgoingDate));
     setRequestStatus(req.RequestStatus);
     setProcessingStatus(req.ProcessingStatus);
     setPriority(req.Priority);
@@ -708,7 +719,7 @@ export const AdminModule: React.FC = () => {
     setScanUploadedAt('');
     const computed = computeNextOutgoingNumber(requests, systemSettings, officialLetters, customRecords);
     setFormOutgoingNumber(computed.nextNumber);
-    setFormOutgoingDate(new Date().toISOString().split('T')[0]);
+    setFormOutgoingDate((systemSettings?.defaultOutgoingDate || '').trim() || getLocalTodayIsoDate());
     setShowAddModal(true);
   };
 

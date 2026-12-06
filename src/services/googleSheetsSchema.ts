@@ -583,6 +583,9 @@ export function toCleanSheetRequestPayload(r: Partial<OfficeRequest>): Record<st
   const receptionNotesVal = cleanSheetCell(r.ReceptionNotes);
   const rejectionReasonVal = cleanSheetCell(r.RejectionReason);
 
+  const outgoingNumVal = cleanSheetCell(r.OutgoingNumber || (r as any).outgoing_number);
+  const outgoingDateVal = cleanSheetCell(r.OutgoingDate || (r as any).outgoing_date);
+
   const base: Record<string, string> = {
     ...map,
     Request_ID: cleanSheetCell(r.Request_ID),
@@ -592,8 +595,10 @@ export function toCleanSheetRequestPayload(r: Partial<OfficeRequest>): Record<st
     Phone: phoneVal,
     Entity: cleanSheetCell(r.Entity),
     Details: cleanSheetCell(r.Details),
-    OutgoingNumber: cleanSheetCell(r.OutgoingNumber),
-    OutgoingDate: cleanSheetCell(r.OutgoingDate),
+    OutgoingNumber: outgoingNumVal,
+    OutgoingDate: outgoingDateVal,
+    outgoing_number: outgoingNumVal,
+    outgoing_date: outgoingDateVal,
     ProcessingStatus: cleanSheetCell(r.ProcessingStatus),
     DeliveryStatus: deliveryVal,
     RequestStatus: deliveryVal,
