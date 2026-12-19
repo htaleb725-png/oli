@@ -34,40 +34,47 @@ export const supabase: SupabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON
 });
 
 /**
- * Lightweight startup & diagnostic connectivity check against Supabase.
+ * Lightweight startup & diagnostic connectivity check with silent auto-retry (2 retries, 2s apart).
  */
 export async function testSupabaseConnection(): Promise<{ ok: boolean; error?: string }> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return { ok: false, error: 'لا يوجد اتصال بالإنترنت حالياً.' };
   }
 
-  try {
-    const { error } = await supabase
-      .from(SUPABASE_TABLES.SYSTEM_SETTINGS)
-      .select('key')
-      .limit(1);
+  const maxAttempts = 3; // initial attempt + 2 automatic retries
+  let lastErrorMsg = '';
 
-    if (error) {
-      const msg = `تعذر الاتصال بقاعدة البيانات: ${error.message}`;
-      updateFirebaseHealth('error', msg);
-      pushCloudSyncAlert({
-        severity: 'error',
-        target: 'firebase',
-        title: 'خطأ في الاتصال بقاعدة البيانات',
-        message: msg,
-        details: error.message
-      });
-      return { ok: false, error: msg };
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const { error } = await supabase
+        .from(SUPABASE_TABLES.SYSTEM_SETTINGS)
+        .select('key')
+        .limit(1);
+
+      if (!error) {
+        updateFirebaseHealth('connected', null);
+        return { ok: true };
+      }
+      lastErrorMsg = error.message || 'تأخر استجابة الخادم';
+    } catch (err) {
+      lastErrorMsg = err instanceof Error ? err.message : String(err);
     }
 
-    updateFirebaseHealth('connected', null);
-    return { ok: true };
-  } catch (err) {
-    const rawMsg = err instanceof Error ? err.message : String(err);
-    const msg = `تعذر الاتصال بخادم قاعدة البيانات: ${rawMsg}`;
-    updateFirebaseHealth('error', msg);
-    return { ok: false, error: msg };
+    if (attempt < maxAttempts) {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
   }
+
+  const msg = 'تعذر الاتصال بقاعدة البيانات حالياً. يرجى التحقق من اتصال الإنترنت والمحاولة مجدداً.';
+  updateFirebaseHealth('error', msg);
+  pushCloudSyncAlert({
+    severity: 'error',
+    target: 'firebase',
+    title: 'تعذر جلب البيانات من قاعدة البيانات',
+    message: msg,
+    details: lastErrorMsg
+  });
+  return { ok: false, error: msg };
 }
 
 if (typeof window !== 'undefined') {

@@ -205,7 +205,8 @@ export const ReceptionModule: React.FC = () => {
     restoreDailyWorkItems,
     updateSystemSettings,
     firestoreLastSaveError,
-    clearFirestoreDiagnostics
+    clearFirestoreDiagnostics,
+    loadFullCitizenDetails
   } = useApp();
 
   // Independent Reception Section Archive toggle + feedback toast
@@ -297,6 +298,18 @@ export const ReceptionModule: React.FC = () => {
     setEditCitProxyPhone(cit.ProxyPhone || '');
     setEditCitProxyAddress(cit.ProxyAddress || '');
     setEditCustomFields(cit.CustomFields || {});
+
+    // Hydrate full citizen record (custom fields / photo) on demand when editing
+    if (cit.Citizen_ID) {
+      const targetCitId = cit.Citizen_ID;
+      loadFullCitizenDetails(targetCitId).then(fullCit => {
+        if (!fullCit) return;
+        setEditingCitizenForSearch(prev => (prev && prev.Citizen_ID === targetCitId ? fullCit : prev));
+        if (fullCit.CustomFields && Object.keys(fullCit.CustomFields).length > 0) {
+          setEditCustomFields(curr => ({ ...(fullCit.CustomFields || {}), ...curr }));
+        }
+      }).catch(() => {});
+    }
   };
 
   const handleSaveEditCitizen = (e: React.FormEvent) => {

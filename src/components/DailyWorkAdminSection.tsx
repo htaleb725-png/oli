@@ -85,7 +85,9 @@ export const DailyWorkAdminSection: React.FC<DailyWorkAdminSectionProps> = ({
     systemSettings,
     updateSystemSettings,
     setSelectedCitizenForHistory,
-    setPrintableBadgeCitizen
+    setPrintableBadgeCitizen,
+    loadFullRequestDetails,
+    loadFullCitizenDetails
   } = useApp();
 
   // Search & Filters
@@ -551,6 +553,20 @@ export const DailyWorkAdminSection: React.FC<DailyWorkAdminSectionProps> = ({
     setFormJob(citizen.Job || req?.Job || 'كاسب');
     setFormOtherNotes(req?.OtherNotes || req?.DeputyNotes || req?.ReceptionNotes || '');
     setFormAttachedImage(req?.AttachedRequestImage || '');
+
+    // Hydrate full request attachments/extra fields on demand without blocking modal opening
+    if (req?.Request_ID) {
+      const targetReqId = req.Request_ID;
+      loadFullRequestDetails(targetReqId).then(fullReq => {
+        if (!fullReq) return;
+        setCompletingTarget(prev =>
+          prev && prev.request?.Request_ID === targetReqId ? { ...prev, request: fullReq } : prev
+        );
+        if (fullReq.AttachedRequestImage) {
+          setFormAttachedImage(curr => curr || fullReq.AttachedRequestImage || '');
+        }
+      }).catch(() => {});
+    }
   };
 
   // Save "إكمال الطلب"
@@ -766,6 +782,26 @@ export const DailyWorkAdminSection: React.FC<DailyWorkAdminSectionProps> = ({
     setEditProcessingStatus((req?.ProcessingStatus as ProcessingStatus) || 'منجز');
     setEditPriority((req?.Priority as Priority) || 'عام');
     setEditOtherNotes(req?.OtherNotes || req?.DeputyNotes || '');
+
+    // Hydrate full citizen & request details on demand when editing
+    if (citizen?.Citizen_ID) {
+      const targetCitId = citizen.Citizen_ID;
+      loadFullCitizenDetails(targetCitId).then(fullCit => {
+        if (!fullCit) return;
+        setEditingTarget(prev =>
+          prev && prev.citizen.Citizen_ID === targetCitId ? { ...prev, citizen: fullCit } : prev
+        );
+      }).catch(() => {});
+    }
+    if (req?.Request_ID) {
+      const targetReqId = req.Request_ID;
+      loadFullRequestDetails(targetReqId).then(fullReq => {
+        if (!fullReq) return;
+        setEditingTarget(prev =>
+          prev && prev.request?.Request_ID === targetReqId ? { ...prev, request: fullReq } : prev
+        );
+      }).catch(() => {});
+    }
   };
 
   const handleSaveEdit = (e: React.FormEvent) => {

@@ -471,11 +471,53 @@ function supabaseRowToCitizen(row: any): Citizen {
   const id = String(row?.citizen_id || row?.id || extra.Citizen_ID || '').trim();
   const createdAt =
     extra.CreatedAt ||
+    row?.ex_created_at ||
     (typeof row?.created_at === 'string' ? row.created_at.split('T')[0] : new Date().toISOString().split('T')[0]);
+  const updatedAt = extra.UpdatedAt || row?.ex_updated_at || undefined;
+  const currentStage = extra.CurrentStage || row?.ex_stage || undefined;
+  const attendanceType = extra.AttendanceType || row?.ex_attendance || undefined;
+  const proxyName = extra.ProxyName || row?.ex_proxy_name || undefined;
+  const proxyPhone = extra.ProxyPhone || row?.ex_proxy_phone || undefined;
+  const isArchived =
+    typeof extra.IsArchived === 'boolean'
+      ? extra.IsArchived
+      : typeof row?.ex_is_arch === 'boolean'
+      ? row.ex_is_arch
+      : undefined;
+  const referredToOrg =
+    typeof extra.referredToOrganization === 'boolean'
+      ? extra.referredToOrganization
+      : typeof row?.ex_ref_org === 'boolean'
+      ? row.ex_ref_org
+      : undefined;
+  const archivedInSections = Array.isArray(extra.archivedInSections)
+    ? extra.archivedInSections
+    : Array.isArray(row?.ex_arch_secs)
+    ? row.ex_arch_secs
+    : undefined;
+  const unarchivedInSections = Array.isArray(extra.unarchivedInSections)
+    ? extra.unarchivedInSections
+    : Array.isArray(row?.ex_unarch_secs)
+    ? row.ex_unarch_secs
+    : undefined;
+  const isHistoricalImported =
+    typeof extra.IsHistoricalImported === 'boolean'
+      ? extra.IsHistoricalImported
+      : typeof row?.ex_is_hist === 'boolean'
+      ? row.ex_is_hist
+      : undefined;
+  const blockedAt = extra.BlockedAt || row?.ex_blocked_at || undefined;
+  const blockedBy = extra.BlockedBy || row?.ex_blocked_by || undefined;
+
   return {
     ...extra,
     Citizen_ID: id,
     FullName: String(row?.full_name || extra.FullName || 'مراجع').trim(),
+    ...(row?.first_name || extra.FirstName ? { FirstName: String(row?.first_name || extra.FirstName).trim() } : {}),
+    ...(row?.father_name || extra.FatherName ? { FatherName: String(row?.father_name || extra.FatherName).trim() } : {}),
+    ...(row?.grand_father_name || extra.GrandFatherName
+      ? { GrandFatherName: String(row?.grand_father_name || extra.GrandFatherName).trim() }
+      : {}),
     Phone1: String(row?.phone1 ?? extra.Phone1 ?? '').trim(),
     ...(row?.phone2 || extra.Phone2 ? { Phone2: String(row?.phone2 || extra.Phone2).trim() } : {}),
     District: String(row?.district || extra.District || 'الناصرية').trim(),
@@ -492,6 +534,18 @@ function supabaseRowToCitizen(row: any): Citizen {
     ...(row?.block_reason || extra.BlockReason
       ? { BlockReason: String(row?.block_reason || extra.BlockReason).trim() }
       : {}),
+    ...(blockedAt ? { BlockedAt: String(blockedAt) } : {}),
+    ...(blockedBy ? { BlockedBy: String(blockedBy) } : {}),
+    ...(currentStage ? { CurrentStage: currentStage } : {}),
+    ...(attendanceType ? { AttendanceType: attendanceType } : {}),
+    ...(proxyName ? { ProxyName: String(proxyName) } : {}),
+    ...(proxyPhone ? { ProxyPhone: String(proxyPhone) } : {}),
+    ...(isArchived !== undefined ? { IsArchived: isArchived } : {}),
+    ...(referredToOrg !== undefined ? { referredToOrganization: referredToOrg } : {}),
+    ...(archivedInSections ? { archivedInSections } : {}),
+    ...(unarchivedInSections ? { unarchivedInSections } : {}),
+    ...(isHistoricalImported !== undefined ? { IsHistoricalImported: isHistoricalImported } : {}),
+    ...(updatedAt ? { UpdatedAt: String(updatedAt) } : {}),
     CreatedAt: createdAt,
     CreatedBy: String(row?.created_by || extra.CreatedBy || 'النظام').trim()
   } as Citizen;
@@ -675,6 +729,7 @@ function supabaseRowToRequest(row: any): OfficeRequest {
   const pathType = row?.path_type || extra.pathType || extra.route || undefined;
   const directorDecision =
     extra.DirectorDecision ||
+    row?.ex_decision ||
     (pathType === 'blocked'
       ? 'حظر'
       : pathType === 'private'
@@ -688,10 +743,42 @@ function supabaseRowToRequest(row: any): OfficeRequest {
     row?.stage ||
     extra.CurrentStage ||
     (!directorDecision && !pathType ? 'مدير المكتب' : 'مدير الإدارة');
-  const deliveryStatus = row?.delivery_status || extra.DeliveryStatus || extra.RequestStatus || 'غير مستلم';
+  const deliveryStatus = row?.delivery_status || extra.DeliveryStatus || extra.RequestStatus || row?.ex_req_status || 'غير مستلم';
   const createdAt =
     extra.CreatedAt ||
+    row?.ex_created_at ||
     (typeof row?.created_at === 'string' ? row.created_at.split('T')[0] : new Date().toISOString().split('T')[0]);
+  const registeredVia = extra.RegisteredVia || row?.ex_registered_via || undefined;
+  const directorDecisionDate = extra.DirectorDecisionDate || row?.ex_decision_date || undefined;
+  const directorDecisionBy = extra.DirectorDecisionBy || row?.ex_decision_by || undefined;
+  const attendanceType = extra.AttendanceType || row?.ex_attendance || undefined;
+  const dependencyStatus = extra.DependencyStatus || row?.ex_dep_status || undefined;
+  const rejectionReason = extra.RejectionReason || row?.ex_rejection || undefined;
+  const deputyNotes = extra.DeputyNotes || row?.ex_deputy_notes || row?.margin || undefined;
+  const deliveredAt = extra.DeliveredAt || row?.ex_delivered_at || undefined;
+  const deliveredBy = extra.DeliveredBy || row?.ex_delivered_by || undefined;
+  const isHistoricalImported =
+    typeof extra.IsHistoricalImported === 'boolean'
+      ? extra.IsHistoricalImported
+      : typeof row?.ex_is_hist === 'boolean'
+      ? row.ex_is_hist
+      : false;
+  const isDirectInstant =
+    typeof extra.IsDirectInstantRequest === 'boolean'
+      ? extra.IsDirectInstantRequest
+      : typeof row?.ex_is_direct === 'boolean'
+      ? row.ex_is_direct
+      : false;
+  const archivedInSections = Array.isArray(extra.archivedInSections)
+    ? extra.archivedInSections
+    : Array.isArray(row?.ex_arch_secs)
+    ? row.ex_arch_secs
+    : undefined;
+  const unarchivedInSections = Array.isArray(extra.unarchivedInSections)
+    ? extra.unarchivedInSections
+    : Array.isArray(row?.ex_unarch_secs)
+    ? row.ex_unarch_secs
+    : undefined;
 
   return {
     ...extra,
@@ -707,6 +794,8 @@ function supabaseRowToRequest(row: any): OfficeRequest {
       : {}),
     Entity: String(row?.entity || extra.Entity || 'غير محدد').trim(),
     Details: String(row?.details ?? extra.Details ?? '').trim(),
+    ...(row?.margin || extra.Margin ? { Margin: String(row?.margin || extra.Margin) } : {}),
+    ...(deputyNotes ? { DeputyNotes: String(deputyNotes) } : {}),
     ...(row?.reception_notes || extra.ReceptionNotes
       ? { ReceptionNotes: String(row?.reception_notes || extra.ReceptionNotes) }
       : {}),
@@ -734,15 +823,27 @@ function supabaseRowToRequest(row: any): OfficeRequest {
     })(),
     ProcessingStatus: (row?.processing_status || extra.ProcessingStatus || 'قيد الإجراء') as any,
     DeliveryStatus: deliveryStatus as any,
-    RequestStatus: (extra.RequestStatus || deliveryStatus) as any,
+    RequestStatus: (extra.RequestStatus || row?.ex_req_status || deliveryStatus) as any,
     Priority: (row?.priority || extra.Priority || 'عام') as any,
     CurrentStage: currentStage as any,
     ...(pathType ? { pathType, route: pathType } : {}),
     ...(directorDecision ? { DirectorDecision: directorDecision as any } : {}),
+    ...(directorDecisionDate ? { DirectorDecisionDate: String(directorDecisionDate) } : {}),
+    ...(directorDecisionBy ? { DirectorDecisionBy: String(directorDecisionBy) } : {}),
+    ...(registeredVia ? { RegisteredVia: registeredVia as any } : {}),
+    ...(attendanceType ? { AttendanceType: attendanceType as any } : {}),
+    ...(dependencyStatus ? { DependencyStatus: dependencyStatus as any } : {}),
+    ...(rejectionReason ? { RejectionReason: String(rejectionReason) } : {}),
+    ...(deliveredAt ? { DeliveredAt: String(deliveredAt) } : {}),
+    ...(deliveredBy ? { DeliveredBy: String(deliveredBy) } : {}),
     ...(row?.target_department || extra.TargetDepartment
       ? { TargetDepartment: String(row?.target_department || extra.TargetDepartment) }
       : {}),
     IsArchived: typeof row?.is_archived === 'boolean' ? row.is_archived : Boolean(extra.IsArchived),
+    IsHistoricalImported: isHistoricalImported,
+    IsDirectInstantRequest: isDirectInstant,
+    ...(archivedInSections ? { archivedInSections } : {}),
+    ...(unarchivedInSections ? { unarchivedInSections } : {}),
     ...(row?.archived_at || extra.ArchivedAt
       ? { ArchivedAt: String(extra.ArchivedAt || row.archived_at) }
       : {}),
@@ -908,38 +1009,277 @@ function departmentRowToCustomSection(row: any): CustomSection | null {
 }
 
 // ============================================================================
-// Paginated Select Helper (avoids PostgREST default 1000-row ceiling)
+// Read-Only Optimized Select Projections & Auto-Retry Paginated Reader
 // ============================================================================
+// Excludes heavy `extra` JSONB blobs (base64 scans/photos) during initial list
+// loading to eliminate Postgres statement timeouts while keeping 100% of table
+// columns & routing/archive flags intact. Full row details load on demand by ID.
+
+const READ_AUTO_RETRY_MAX = 2;
+const READ_AUTO_RETRY_DELAY_MS = 2000;
+const INITIAL_ACTIVE_BATCH_SIZE = 250;
+const PROGRESSIVE_PAGE_SIZE = 500;
+
+const CITIZEN_LIGHT_SELECT = [
+  'id',
+  'citizen_id',
+  'full_name',
+  'first_name',
+  'father_name',
+  'grand_father_name',
+  'surname',
+  'phone1',
+  'phone2',
+  'district',
+  'sub_district',
+  'gender',
+  'job',
+  'education',
+  'rating',
+  'referral_source',
+  'is_blocked',
+  'block_reason',
+  'created_at',
+  'created_by',
+  'ex_created_at:extra->>CreatedAt',
+  'ex_updated_at:extra->>UpdatedAt',
+  'ex_stage:extra->>CurrentStage',
+  'ex_attendance:extra->>AttendanceType',
+  'ex_proxy_name:extra->>ProxyName',
+  'ex_proxy_phone:extra->>ProxyPhone',
+  'ex_is_arch:extra->IsArchived',
+  'ex_ref_org:extra->referredToOrganization',
+  'ex_arch_secs:extra->archivedInSections',
+  'ex_unarch_secs:extra->unarchivedInSections',
+  'ex_is_hist:extra->IsHistoricalImported',
+  'ex_blocked_at:extra->>BlockedAt',
+  'ex_blocked_by:extra->>BlockedBy'
+].join(',');
+
+const REQUEST_LIGHT_SELECT = [
+  'id',
+  'request_id',
+  'citizen_id',
+  'citizen_name',
+  'citizen_phone',
+  'entity',
+  'details',
+  'outgoing_number',
+  'outgoing_date',
+  'processing_status',
+  'delivery_status',
+  'stage',
+  'path_type',
+  'target_department',
+  'referred_to_org',
+  'priority',
+  'address',
+  'education',
+  'job',
+  'referral_source',
+  'margin',
+  'director_notes',
+  'reception_notes',
+  'other_notes',
+  'is_archived',
+  'archived_at',
+  'archived_by',
+  'is_blocked',
+  'created_at',
+  'updated_at',
+  'created_by',
+  'ex_decision:extra->>DirectorDecision',
+  'ex_decision_date:extra->>DirectorDecisionDate',
+  'ex_decision_by:extra->>DirectorDecisionBy',
+  'ex_registered_via:extra->>RegisteredVia',
+  'ex_req_status:extra->>RequestStatus',
+  'ex_attendance:extra->>AttendanceType',
+  'ex_dep_status:extra->>DependencyStatus',
+  'ex_rejection:extra->>RejectionReason',
+  'ex_deputy_notes:extra->>DeputyNotes',
+  'ex_delivered_at:extra->>DeliveredAt',
+  'ex_delivered_by:extra->>DeliveredBy',
+  'ex_created_at:extra->>CreatedAt',
+  'ex_is_hist:extra->IsHistoricalImported',
+  'ex_is_direct:extra->IsDirectInstantRequest',
+  'ex_arch_secs:extra->archivedInSections',
+  'ex_unarch_secs:extra->unarchivedInSections'
+].join(',');
+
+const fullHydratedCitizenIds = new Set<string>();
+const fullHydratedRequestIds = new Set<string>();
+
+function getDefaultSelectColumnsForTable(table: string): string {
+  if (table === SUPABASE_TABLES.CITIZENS) return CITIZEN_LIGHT_SELECT;
+  if (table === SUPABASE_TABLES.REQUESTS) return REQUEST_LIGHT_SELECT;
+  return '*';
+}
+
+function getDefaultOrderColForTable(table: string): string | undefined {
+  if (table === SUPABASE_TABLES.CITIZENS || table === SUPABASE_TABLES.REQUESTS) {
+    return 'created_at';
+  }
+  return undefined;
+}
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchSinglePageWithAutoRetry(
+  table: string,
+  from: number,
+  to: number,
+  options?: { keyLike?: string; orderCol?: string; selectCols?: string }
+): Promise<{ rows: any[]; error: string | null }> {
+  const selectCols = options?.selectCols || getDefaultSelectColumnsForTable(table);
+  const orderCol = options?.orderCol !== undefined ? options.orderCol : getDefaultOrderColForTable(table);
+  let lastError = '';
+
+  for (let attempt = 0; attempt <= READ_AUTO_RETRY_MAX; attempt++) {
+    try {
+      let q = supabase.from(table).select(selectCols);
+      if (options?.keyLike) {
+        q = q.like('key', options.keyLike);
+      }
+      if (orderCol) {
+        q = q.order(orderCol, { ascending: false, nullsFirst: false });
+      }
+      q = q.range(from, to);
+      const { data, error } = await q;
+      if (!error) {
+        return { rows: Array.isArray(data) ? data : [], error: null };
+      }
+      lastError = error.message || 'تأخر استجابة الخادم';
+    } catch (err: any) {
+      lastError = err?.message || String(err || 'تعذر الاتصال بالخادم');
+    }
+
+    if (attempt < READ_AUTO_RETRY_MAX) {
+      await sleepMs(READ_AUTO_RETRY_DELAY_MS);
+    }
+  }
+
+  return { rows: [], error: lastError || 'تعذر جلب البيانات من قاعدة البيانات' };
+}
 
 async function fetchAllRowsFromTable(
   table: string,
-  options?: { keyLike?: string; orderCol?: string }
+  options?: {
+    keyLike?: string;
+    orderCol?: string;
+    selectCols?: string;
+    pageSize?: number;
+    maxRows?: number;
+    onBatch?: (batchRows: any[]) => void;
+  }
 ): Promise<{ rows: any[]; error: string | null }> {
-  const PAGE = 1000;
+  const isLargeTable = table === SUPABASE_TABLES.CITIZENS || table === SUPABASE_TABLES.REQUESTS;
+  const pageSize = options?.pageSize || (isLargeTable ? PROGRESSIVE_PAGE_SIZE : 1000);
   const allRows: any[] = [];
   let from = 0;
 
   while (true) {
-    let q = supabase.from(table).select('*');
-    if (options?.keyLike) {
-      q = q.like('key', options.keyLike);
-    }
-    if (options?.orderCol) {
-      q = q.order(options.orderCol, { ascending: false });
-    }
-    q = q.range(from, from + PAGE - 1);
-    const { data, error } = await q;
+    const remaining = options?.maxRows ? options.maxRows - allRows.length : pageSize;
+    if (remaining <= 0) break;
+    const batchLen = Math.min(pageSize, remaining);
+    const { rows, error } = await fetchSinglePageWithAutoRetry(
+      table,
+      from,
+      from + batchLen - 1,
+      {
+        keyLike: options?.keyLike,
+        orderCol: options?.orderCol,
+        selectCols: options?.selectCols
+      }
+    );
     if (error) {
-      return { rows: allRows, error: error.message };
+      // Stale-while-revalidate safety: if we already loaded earlier pages, return them cleanly instead of failing everything
+      if (allRows.length > 0 && isLargeTable) {
+        return { rows: allRows, error: null };
+      }
+      return { rows: allRows, error };
     }
-    if (!data || data.length === 0) break;
-    allRows.push(...data);
-    if (data.length < PAGE) break;
-    from += PAGE;
+    if (rows.length === 0) break;
+    allRows.push(...rows);
+    if (options?.onBatch) {
+      try {
+        options.onBatch(rows);
+      } catch {}
+    }
+    if (rows.length < batchLen) break;
+    from += batchLen;
     if (from > 50000) break;
+    if (isLargeTable) {
+      await sleepMs(120);
+    }
   }
 
   return { rows: allRows, error: null };
+}
+
+/**
+ * On-demand full detail loader for a single request (including heavy scan attachments / custom fields).
+ */
+export async function fsFetchFullRequestById(requestId: string): Promise<OfficeRequest | null> {
+  const safeId = sanitizeFirestoreDocId(requestId, 'REQ');
+  if (!safeId) return null;
+  if (fullHydratedRequestIds.has(safeId)) {
+    const cached = getCachedTableRow(SUPABASE_TABLES.REQUESTS, safeId);
+    if (cached) return supabaseRowToRequest(cached);
+  }
+  for (let attempt = 0; attempt <= READ_AUTO_RETRY_MAX; attempt++) {
+    try {
+      const { data, error } = await supabase
+        .from(SUPABASE_TABLES.REQUESTS)
+        .select('*')
+        .eq('id', safeId)
+        .maybeSingle();
+      if (!error) {
+        if (!data) return null;
+        fullHydratedRequestIds.add(safeId);
+        patchSharedTableRow(SUPABASE_TABLES.REQUESTS, safeId, data);
+        emitTableSubscribersFromCache(SUPABASE_TABLES.REQUESTS, safeId);
+        return supabaseRowToRequest(data);
+      }
+    } catch {}
+    if (attempt < READ_AUTO_RETRY_MAX) {
+      await sleepMs(READ_AUTO_RETRY_DELAY_MS);
+    }
+  }
+  return null;
+}
+
+/**
+ * On-demand full detail loader for a single citizen (including photo & custom fields).
+ */
+export async function fsFetchFullCitizenById(citizenId: string): Promise<Citizen | null> {
+  const safeId = sanitizeFirestoreDocId(citizenId, 'ONA');
+  if (!safeId) return null;
+  if (fullHydratedCitizenIds.has(safeId)) {
+    const cached = getCachedTableRow(SUPABASE_TABLES.CITIZENS, safeId);
+    if (cached) return supabaseRowToCitizen(cached);
+  }
+  for (let attempt = 0; attempt <= READ_AUTO_RETRY_MAX; attempt++) {
+    try {
+      const { data, error } = await supabase
+        .from(SUPABASE_TABLES.CITIZENS)
+        .select('*')
+        .eq('id', safeId)
+        .maybeSingle();
+      if (!error) {
+        if (!data) return null;
+        fullHydratedCitizenIds.add(safeId);
+        patchSharedTableRow(SUPABASE_TABLES.CITIZENS, safeId, data);
+        emitTableSubscribersFromCache(SUPABASE_TABLES.CITIZENS, safeId);
+        return supabaseRowToCitizen(data);
+      }
+    } catch {}
+    if (attempt < READ_AUTO_RETRY_MAX) {
+      await sleepMs(READ_AUTO_RETRY_DELAY_MS);
+    }
+  }
+  return null;
 }
 
 // ============================================================================
@@ -1044,6 +1384,24 @@ export async function fsSaveCitizen(citizen: Citizen): Promise<void> {
   const row = citizenToSupabaseRow(citizen);
   const path = `${SUPABASE_TABLES.CITIZENS}/${row.id}`;
   try {
+    // Preserve unhydrated heavy fields (e.g. PhotoUrl, CustomFields) if editing a lightweight list row
+    if (!fullHydratedCitizenIds.has(row.id) && row.extra && typeof row.extra === 'object') {
+      try {
+        const { data: existingRow } = await supabase
+          .from(SUPABASE_TABLES.CITIZENS)
+          .select('extra')
+          .eq('id', row.id)
+          .maybeSingle();
+        const prevExtra = existingRow?.extra;
+        if (prevExtra && typeof prevExtra === 'object') {
+          if (!row.extra.PhotoUrl && prevExtra.PhotoUrl) row.extra.PhotoUrl = prevExtra.PhotoUrl;
+          if (!row.extra.CustomFields && prevExtra.CustomFields) row.extra.CustomFields = prevExtra.CustomFields;
+        }
+      } catch {
+        // Non-fatal: continue saving caller's authoritative fields
+      }
+    }
+
     const { error } = await supabase
       .from(SUPABASE_TABLES.CITIZENS)
       .upsert(row, { onConflict: 'id' });
@@ -1051,6 +1409,7 @@ export async function fsSaveCitizen(citizen: Citizen): Promise<void> {
 
     // Clear stale tombstone if re-saving same ID
     void deleteSettingRow(makeCollectionKey(FS_COLLECTIONS.DELETED_RECORDS, row.id)).catch(() => {});
+    fullHydratedCitizenIds.add(row.id);
     patchSharedTableRow(SUPABASE_TABLES.CITIZENS, row.id, row);
     updateFirebaseHealth('connected', null);
     notifyLocalTableChange(FS_COLLECTIONS.CITIZENS);
@@ -1144,6 +1503,37 @@ export async function fsSaveRequest(req: OfficeRequest): Promise<void> {
   const row = requestToSupabaseRow(req);
   const path = `${SUPABASE_TABLES.REQUESTS}/${row.id}`;
   try {
+    // Preserve unhydrated heavy fields (AttachedRequestImage, ScanAttachments, CustomFields) if editing a lightweight list row
+    if (!fullHydratedRequestIds.has(row.id) && row.extra && typeof row.extra === 'object') {
+      try {
+        const { data: existingRow } = await supabase
+          .from(SUPABASE_TABLES.REQUESTS)
+          .select('extra')
+          .eq('id', row.id)
+          .maybeSingle();
+        const prevExtra = existingRow?.extra;
+        if (prevExtra && typeof prevExtra === 'object') {
+          if (!row.extra.AttachedRequestImage && prevExtra.AttachedRequestImage) {
+            row.extra.AttachedRequestImage = prevExtra.AttachedRequestImage;
+          }
+          if ((!Array.isArray(row.extra.ScanAttachments) || row.extra.ScanAttachments.length === 0) && Array.isArray(prevExtra.ScanAttachments) && prevExtra.ScanAttachments.length > 0) {
+            row.extra.ScanAttachments = prevExtra.ScanAttachments;
+          }
+          if (!row.extra.AttachmentRequest && prevExtra.AttachmentRequest) {
+            row.extra.AttachmentRequest = prevExtra.AttachmentRequest;
+          }
+          if (!row.extra.AttachmentResponse && prevExtra.AttachmentResponse) {
+            row.extra.AttachmentResponse = prevExtra.AttachmentResponse;
+          }
+          if (!row.extra.CustomFields && prevExtra.CustomFields) {
+            row.extra.CustomFields = prevExtra.CustomFields;
+          }
+        }
+      } catch {
+        // Non-fatal: continue saving caller's authoritative fields
+      }
+    }
+
     let { error } = await supabase
       .from(SUPABASE_TABLES.REQUESTS)
       .upsert(row, { onConflict: 'id' });
@@ -1176,6 +1566,7 @@ export async function fsSaveRequest(req: OfficeRequest): Promise<void> {
     if (error) throw new Error(error.message);
 
     void deleteSettingRow(makeCollectionKey(FS_COLLECTIONS.DELETED_RECORDS, row.id)).catch(() => {});
+    fullHydratedRequestIds.add(row.id);
     patchSharedTableRow(SUPABASE_TABLES.REQUESTS, row.id, row);
     updateFirebaseHealth('connected', null);
     notifyLocalTableChange(FS_COLLECTIONS.REQUESTS);
@@ -2132,35 +2523,47 @@ export async function fsBulkPullAll(): Promise<{
   error?: string;
 }> {
   try {
-    const [
-      citRes,
-      reqRes,
-      blkRes,
-      usrRes,
-      deptRes,
-      settingsRes
-    ] = await Promise.all([
-      fetchAllRowsFromTable(SUPABASE_TABLES.CITIZENS),
-      fetchAllRowsFromTable(SUPABASE_TABLES.REQUESTS),
-      fetchAllRowsFromTable(SUPABASE_TABLES.BLACKLIST),
-      fetchAllRowsFromTable(SUPABASE_TABLES.USERS),
-      fetchAllRowsFromTable(SUPABASE_TABLES.DEPARTMENTS),
-      fetchAllRowsFromTable(SUPABASE_TABLES.SYSTEM_SETTINGS)
-    ]);
+    // Reuse deduplicated staged hydration (lightweight columns + auto-retry) instead of running a duplicate full SELECT * stampede
+    const tablesToHydrate = [
+      SUPABASE_TABLES.CITIZENS,
+      SUPABASE_TABLES.REQUESTS,
+      SUPABASE_TABLES.BLACKLIST,
+      SUPABASE_TABLES.USERS,
+      SUPABASE_TABLES.DEPARTMENTS,
+      SUPABASE_TABLES.SYSTEM_SETTINGS
+    ];
+    const results = await Promise.all(tablesToHydrate.map(t => ensureTableHydrated(t)));
+
+    const citErr = results[0].error;
+    const reqErr = results[1].error;
+
+    const getRows = (t: string): any[] => {
+      const m = sharedTableCache.get(t);
+      return m ? Array.from(m.values()) : [];
+    };
+
+    const citRows = getRows(SUPABASE_TABLES.CITIZENS);
+    const reqRows = getRows(SUPABASE_TABLES.REQUESTS);
+    const blkRows = getRows(SUPABASE_TABLES.BLACKLIST);
+    const usrRows = getRows(SUPABASE_TABLES.USERS);
+    const deptRows = getRows(SUPABASE_TABLES.DEPARTMENTS);
+    const settingsRows = getRows(SUPABASE_TABLES.SYSTEM_SETTINGS);
 
     const criticalErrors: string[] = [];
-    if (citRes.error) criticalErrors.push(`citizens: ${citRes.error}`);
-    if (reqRes.error) criticalErrors.push(`requests: ${reqRes.error}`);
+    if (citErr && citRows.length === 0) criticalErrors.push(citErr);
+    if (reqErr && reqRows.length === 0) criticalErrors.push(reqErr);
 
     if (criticalErrors.length > 0) {
-      const errMsg = `فشل جلب البيانات من قاعدة البيانات (${criticalErrors.join(' | ')})`;
+      const errMsg = 'تعذر جلب البيانات من قاعدة البيانات بعد عدة محاولات. يرجى التحقق من اتصال الإنترنت والمحاولة مجدداً.';
       updateFirebaseHealth('error', errMsg);
       pushCloudSyncAlert({
         severity: 'error',
         target: 'firebase',
-        title: 'تعذر جلب المعاملات من قاعدة البيانات',
-        message: 'حدث خطأ أثناء تحميل المراجعين والمعاملات من قاعدة البيانات.',
-        details: errMsg
+        title: 'تعذر جلب البيانات من قاعدة البيانات',
+        message: errMsg,
+        retry: async () => {
+          await fsBulkPullAll();
+        }
       });
       return {
         success: false,
@@ -2181,6 +2584,13 @@ export async function fsBulkPullAll(): Promise<{
         error: errMsg
       };
     }
+
+    const citRes = { rows: citRows, error: citErr };
+    const reqRes = { rows: reqRows, error: reqErr };
+    const blkRes = { rows: blkRows };
+    const usrRes = { rows: usrRows };
+    const deptRes = { rows: deptRows };
+    const settingsRes = { rows: settingsRows };
 
     const citizensMap = new Map<string, Citizen>();
     citRes.rows.map(supabaseRowToCitizen).forEach(c => {
@@ -2591,6 +3001,153 @@ function emitTableSubscribersFromCache(table: string, changedKey?: string, remov
   });
 }
 
+const sharedTableFullLoaded = new Set<string>();
+const sharedTableBackgroundPromises = new Map<string, Promise<void>>();
+const activeInitialFetchTables = new Set<string>();
+const activeBackgroundFetchTables = new Set<string>();
+
+export interface DataFetchProgressState {
+  isInitialLoading: boolean;
+  isBackgroundLoading: boolean;
+  loadedRequests: number;
+  loadedCitizens: number;
+}
+
+type DataFetchListener = (state: DataFetchProgressState) => void;
+const dataFetchListeners = new Set<DataFetchListener>();
+
+function getDataFetchProgressSnapshot(): DataFetchProgressState {
+  return {
+    isInitialLoading: activeInitialFetchTables.size > 0,
+    isBackgroundLoading: activeBackgroundFetchTables.size > 0,
+    loadedRequests: sharedTableCache.get(SUPABASE_TABLES.REQUESTS)?.size || 0,
+    loadedCitizens: sharedTableCache.get(SUPABASE_TABLES.CITIZENS)?.size || 0
+  };
+}
+
+function emitDataFetchProgress(): void {
+  const snap = getDataFetchProgressSnapshot();
+  dataFetchListeners.forEach((fn) => {
+    try {
+      fn(snap);
+    } catch {}
+  });
+}
+
+export function subscribeDataFetchState(listener: DataFetchListener): () => void {
+  dataFetchListeners.add(listener);
+  listener(getDataFetchProgressSnapshot());
+  return () => {
+    dataFetchListeners.delete(listener);
+  };
+}
+
+function mergeRowsIntoSharedCache(table: string, rows: any[], replaceEntireMap = false): void {
+  const prevMap = sharedTableCache.get(table);
+  const map = replaceEntireMap ? new Map<string, any>() : new Map<string, any>(prevMap || []);
+  for (const r of rows) {
+    const pk = getTablePrimaryKey(table, r);
+    if (!pk) continue;
+    const existing = map.get(pk);
+    // Keep already-hydrated full row (with `extra`) if incoming row is lightweight and not newer
+    if (existing && existing.extra && !r.extra) {
+      const localTs = Date.parse(String(existing?.updated_at || existing?.extra?.UpdatedAt || '')) || 0;
+      const incomingTs = Date.parse(String(r?.updated_at || r?.ex_updated_at || '')) || 0;
+      if (localTs >= incomingTs) continue;
+    }
+    map.set(pk, r);
+  }
+  if (replaceEntireMap && prevMap && prevMap.size > 0) {
+    prevMap.forEach((localRow, pk) => {
+      const fetched = map.get(pk);
+      const localTs = Date.parse(String(localRow?.updated_at || localRow?.extra?.UpdatedAt || '')) || 0;
+      const fetchedTs = Date.parse(String(fetched?.updated_at || fetched?.extra?.UpdatedAt || '')) || 0;
+      if (localTs > fetchedTs && Date.now() - localTs < 30_000) {
+        map.set(pk, localRow);
+      }
+    });
+  }
+  sharedTableCache.set(table, map);
+}
+
+function scheduleProgressiveBackgroundHydration(table: string, startOffset: number): void {
+  if (sharedTableFullLoaded.has(table) || sharedTableBackgroundPromises.has(table)) {
+    return;
+  }
+
+  const bgPromise = (async () => {
+    activeBackgroundFetchTables.add(table);
+    emitDataFetchProgress();
+    let from = startOffset;
+    try {
+      while (from <= 50000) {
+        await sleepMs(220);
+        const { rows, error } = await fetchSinglePageWithAutoRetry(
+          table,
+          from,
+          from + PROGRESSIVE_PAGE_SIZE - 1
+        );
+        if (error) {
+          // Keep already-loaded rows visible; retry later on next refresh
+          break;
+        }
+        if (rows.length === 0) {
+          sharedTableFullLoaded.add(table);
+          break;
+        }
+        mergeRowsIntoSharedCache(table, rows, false);
+        emitTableSubscribersFromCache(table);
+        emitDataFetchProgress();
+        if (rows.length < PROGRESSIVE_PAGE_SIZE) {
+          sharedTableFullLoaded.add(table);
+          break;
+        }
+        from += PROGRESSIVE_PAGE_SIZE;
+      }
+    } finally {
+      activeBackgroundFetchTables.delete(table);
+      sharedTableBackgroundPromises.delete(table);
+      emitDataFetchProgress();
+    }
+  })();
+
+  sharedTableBackgroundPromises.set(table, bgPromise);
+}
+
+/**
+ * Stale-while-revalidate fast refresh for the newest active records (used on tab resume / quick refresh).
+ * Never empties existing cached records and retries silently up to 2 times (2s apart).
+ */
+export async function fsRefreshRecentActiveTables(limit = INITIAL_ACTIVE_BATCH_SIZE): Promise<void> {
+  const targets = [
+    SUPABASE_TABLES.REQUESTS,
+    SUPABASE_TABLES.CITIZENS,
+    SUPABASE_TABLES.BLACKLIST,
+    SUPABASE_TABLES.SYSTEM_SETTINGS
+  ];
+  activeBackgroundFetchTables.add('recent_revalidate');
+  emitDataFetchProgress();
+  try {
+    await Promise.all(
+      targets.map(async (table) => {
+        const isLarge = table === SUPABASE_TABLES.REQUESTS || table === SUPABASE_TABLES.CITIZENS;
+        const res = isLarge
+          ? await fetchSinglePageWithAutoRetry(table, 0, Math.max(50, limit) - 1)
+          : await fetchAllRowsFromTable(table);
+        if (!res.error && res.rows.length > 0) {
+          mergeRowsIntoSharedCache(table, res.rows, !isLarge);
+          sharedTableLoaded.add(table);
+          emitTableSubscribersFromCache(table);
+        }
+      })
+    );
+    updateFirebaseHealth('connected', null);
+  } finally {
+    activeBackgroundFetchTables.delete('recent_revalidate');
+    emitDataFetchProgress();
+  }
+}
+
 async function ensureTableHydrated(table: string, forceReload = false): Promise<{ error: string | null }> {
   if (!forceReload && sharedTableLoaded.has(table)) {
     return { error: null };
@@ -2600,32 +3157,63 @@ async function ensureTableHydrated(table: string, forceReload = false): Promise<
     if (inFlight) return inFlight;
   }
 
+  const isLargeTable = table === SUPABASE_TABLES.CITIZENS || table === SUPABASE_TABLES.REQUESTS;
+
   const p = (async () => {
-    const { rows, error } = await fetchAllRowsFromTable(table);
-    sharedTableInitPromises.delete(table);
-    if (error) {
-      return { error };
-    }
-    const prevMap = sharedTableCache.get(table);
-    const map = new Map<string, any>();
-    for (const r of rows) {
-      const pk = getTablePrimaryKey(table, r);
-      if (pk) map.set(pk, r);
-    }
-    // Preserve any locally written row that is strictly newer than the fetched snapshot
-    if (prevMap && prevMap.size > 0) {
-      prevMap.forEach((localRow, pk) => {
-        const fetched = map.get(pk);
-        const localTs = Date.parse(String(localRow?.updated_at || localRow?.extra?.UpdatedAt || '')) || 0;
-        const fetchedTs = Date.parse(String(fetched?.updated_at || fetched?.extra?.UpdatedAt || '')) || 0;
-        if (localTs > fetchedTs && Date.now() - localTs < 30_000) {
-          map.set(pk, localRow);
+    activeInitialFetchTables.add(table);
+    emitDataFetchProgress();
+    try {
+      if (isLargeTable) {
+        // Stage 1: Fast initial fetch of newest active records ordered by created_at DESC using lightweight columns
+        const { rows, error } = await fetchSinglePageWithAutoRetry(
+          table,
+          0,
+          INITIAL_ACTIVE_BATCH_SIZE - 1
+        );
+        sharedTableInitPromises.delete(table);
+        if (error) {
+          // Stale-while-revalidate: if we already have cached rows, keep serving them silently
+          const existingCount = sharedTableCache.get(table)?.size || 0;
+          if (existingCount > 0) {
+            return { error: null };
+          }
+          return { error };
         }
-      });
+        mergeRowsIntoSharedCache(table, rows, !forceReload && !(sharedTableCache.get(table)?.size));
+        sharedTableLoaded.add(table);
+        updateFirebaseHealth('connected', null);
+        emitDataFetchProgress();
+
+        // Stage 2: Load remaining historical pages progressively in the background without blocking UI
+        if (rows.length >= INITIAL_ACTIVE_BATCH_SIZE) {
+          if (forceReload) {
+            sharedTableFullLoaded.delete(table);
+          }
+          scheduleProgressiveBackgroundHydration(table, INITIAL_ACTIVE_BATCH_SIZE);
+        } else {
+          sharedTableFullLoaded.add(table);
+        }
+        return { error: null };
+      }
+
+      const { rows, error } = await fetchAllRowsFromTable(table);
+      sharedTableInitPromises.delete(table);
+      if (error) {
+        const existingCount = sharedTableCache.get(table)?.size || 0;
+        if (existingCount > 0) {
+          return { error: null };
+        }
+        return { error };
+      }
+      mergeRowsIntoSharedCache(table, rows, true);
+      sharedTableLoaded.add(table);
+      sharedTableFullLoaded.add(table);
+      updateFirebaseHealth('connected', null);
+      return { error: null };
+    } finally {
+      activeInitialFetchTables.delete(table);
+      emitDataFetchProgress();
     }
-    sharedTableCache.set(table, map);
-    sharedTableLoaded.add(table);
-    return { error: null };
   })();
 
   sharedTableInitPromises.set(table, p);
@@ -2644,10 +3232,43 @@ function cleanupSharedRealtimeChannel(): void {
       // Ignore teardown errors
     }
   }
+  // Sweep any stray/stale Realtime channels so the browser NEVER holds duplicate channels
+  try {
+    const activeChannels = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
+    for (const staleCh of activeChannels) {
+      try {
+        void supabase.removeChannel(staleCh);
+      } catch {
+        // Ignore individual teardown errors
+      }
+    }
+  } catch {
+    // Ignore if getChannels is unavailable
+  }
 }
 
 function ensureSharedRealtimeChannel(): void {
-  if (sharedRealtimeChannel) return;
+  // Reuse the single active Realtime channel strictly if it is already joined or joining
+  if (sharedRealtimeChannel) {
+    const chState = String((sharedRealtimeChannel as any)?.state || '').toLowerCase();
+    if (chState === 'joined' || chState === 'joining') {
+      return;
+    }
+    // Channel is closed or errored: tear down old channel cleanly before creating a new one
+    cleanupSharedRealtimeChannel();
+  } else {
+    // Ensure no orphaned channels exist before opening the single session channel
+    try {
+      const existing = typeof supabase.getChannels === 'function' ? supabase.getChannels() : [];
+      if (existing.length > 0) {
+        for (const staleCh of existing) {
+          try {
+            void supabase.removeChannel(staleCh);
+          } catch {}
+        }
+      }
+    } catch {}
+  }
 
   let ch = supabase.channel('office_unified_realtime_v1');
   for (const table of SHARED_REALTIME_TABLES) {
@@ -2678,6 +3299,11 @@ function ensureSharedRealtimeChannel(): void {
         if (newRow && typeof newRow === 'object') {
           const pk = getTablePrimaryKey(table, newRow);
           if (pk) {
+            if (table === SUPABASE_TABLES.REQUESTS && newRow.extra) {
+              fullHydratedRequestIds.add(pk);
+            } else if (table === SUPABASE_TABLES.CITIZENS && newRow.extra) {
+              fullHydratedCitizenIds.add(pk);
+            }
             patchSharedTableRow(table, pk, newRow);
             emitTableSubscribersFromCache(table, pk);
           }
@@ -2686,7 +3312,13 @@ function ensureSharedRealtimeChannel(): void {
     );
   }
 
-  sharedRealtimeChannel = ch.subscribe();
+  sharedRealtimeChannel = ch.subscribe((status) => {
+    if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+      if (sharedRealtimeChannel === ch) {
+        sharedRealtimeChannel = null;
+      }
+    }
+  });
 
   if (!sharedUnloadHookRegistered && typeof window !== 'undefined') {
     sharedUnloadHookRegistered = true;
@@ -2778,11 +3410,23 @@ export function fsWatchCollection<T>(
   sharedSubscribers.set(subId, sub);
   ensureSharedRealtimeChannel();
 
-  // Deduplicated initial table hydration (fetches each of the 6 tables at most ONCE!)
+  // Stale-while-revalidate: if rows are already in memory cache, emit them immediately without waiting
+  const cachedRows = filterCachedRowsForSubscriber(sub);
+  if (cachedRows.length > 0) {
+    sub.onEmit(cachedRows, []);
+  }
+
+  // Deduplicated staged table hydration (with 2x silent auto-retry before ever surfacing an error)
   void ensureTableHydrated(table).then(({ error }) => {
     if (cancelled) return;
     if (error) {
-      const arMsg = `تعذر جلب البيانات اللحظية من قاعدة البيانات: ${error}`;
+      const currentCached = filterCachedRowsForSubscriber(sub);
+      if (currentCached.length > 0) {
+        // Keep stale cached records visible without alarming the user
+        sub.onEmit(currentCached, []);
+        return;
+      }
+      const arMsg = 'تعذر جلب البيانات من قاعدة البيانات حالياً. يرجى التحقق من اتصال الإنترنت والمحاولة مجدداً.';
       updateFirebaseHealth('error', arMsg);
       if (colName === FS_COLLECTIONS.REQUESTS || colName === FS_COLLECTIONS.CITIZENS) {
         pushCloudSyncAlert({
@@ -2790,10 +3434,15 @@ export function fsWatchCollection<T>(
           target: 'firebase',
           title: 'تعذر جلب البيانات من قاعدة البيانات',
           message: arMsg,
-          details: error
+          retry: async () => {
+            const retryRes = await ensureTableHydrated(table, true);
+            if (!retryRes.error) {
+              emitTableSubscribersFromCache(table);
+            }
+          }
         });
       }
-      if (onError) onError(new Error(error));
+      if (onError) onError(new Error(arMsg));
       return;
     }
     sub.onEmit(filterCachedRowsForSubscriber(sub), []);

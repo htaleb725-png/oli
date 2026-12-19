@@ -87,7 +87,8 @@ export const AdminModule: React.FC = () => {
     forwardRequestWorkflow,
     exportToExcel,
     canDownloadDatabase,
-    checkIfCitizenBlocked
+    checkIfCitizenBlocked,
+    loadFullRequestDetails
   } = useApp();
 
   const handleExportComprehensiveExcel = () => {
@@ -699,6 +700,30 @@ export const AdminModule: React.FC = () => {
     setAttachedScanImage(req.AttachedRequestImage || null);
     setScanUploadedBy(req.ScanUploadedBy || '');
     setScanUploadedAt(req.ScanUploadedAt || '');
+
+    // Hydrate full scan attachments/extra fields on demand when opening details/edit modal
+    if (req.Request_ID) {
+      const targetReqId = req.Request_ID;
+      loadFullRequestDetails(targetReqId).then(fullReq => {
+        if (!fullReq) return;
+        setEditingRequest(prev => (prev && prev.Request_ID === targetReqId ? fullReq : prev));
+        if (fullReq.AttachedRequestImage) {
+          setAttachedScanImage(curr => curr || fullReq.AttachedRequestImage || null);
+        }
+        if (fullReq.AttachmentRequest) {
+          setAttachmentReq(curr => curr || fullReq.AttachmentRequest || '');
+        }
+        if (fullReq.AttachmentResponse) {
+          setAttachmentResp(curr => curr || fullReq.AttachmentResponse || '');
+        }
+        if (fullReq.ScanUploadedBy) {
+          setScanUploadedBy(curr => curr || fullReq.ScanUploadedBy || '');
+        }
+        if (fullReq.ScanUploadedAt) {
+          setScanUploadedAt(curr => curr || fullReq.ScanUploadedAt || '');
+        }
+      }).catch(() => {});
+    }
   };
 
   const openCreateForCitizen = (citId: string) => {

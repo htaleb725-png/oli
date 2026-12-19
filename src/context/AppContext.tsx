@@ -91,7 +91,12 @@ import {
   FS_COLLECTIONS,
   importPreviousDataFromGoogleSheetToSupabase,
   GoogleSheetToSupabaseImportResult,
-  SheetImportProgress
+  SheetImportProgress,
+  subscribeDataFetchState,
+  fsRefreshRecentActiveTables,
+  fsFetchFullRequestById,
+  fsFetchFullCitizenById,
+  DataFetchProgressState
 } from '../services/firebaseFirestoreService';
 import { getHomeSectionForRole, normalizeUserRecord, canUserAccessSection } from '../utils/permissions';
 import {
@@ -479,6 +484,12 @@ interface AppContextType {
   isSupabaseRequestsEmpty: boolean;
   importFromGoogleSheetToSupabase: () => Promise<GoogleSheetToSupabaseImportResult>;
 
+  // Staged Read-Only Loading State & On-Demand Full Detail Hydration
+  isBackgroundDataLoading: boolean;
+  dataFetchProgress: DataFetchProgressState;
+  loadFullRequestDetails: (requestId: string) => Promise<OfficeRequest | null>;
+  loadFullCitizenDetails: (citizenId: string) => Promise<Citizen | null>;
+
   // Compatibility alias
   triggerDeveloper3WaySync?: () => Promise<{ success: boolean; sheetsSynced?: boolean; message: string }>;
 }
@@ -641,6 +652,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [customRecords, setCustomRecords] = useState<CustomSectionRecord[]>([]);
 
   const [isFirestoreSyncing, setIsFirestoreSyncing] = useState<boolean>(false);
+  const [dataFetchProgress, setDataFetchProgress] = useState<DataFetchProgressState>({
+    isInitialLoading: false,
+    isBackgroundLoading: false,
+    loadedRequests: 0,
+    loadedCitizens: 0
+  });
+  const isBackgroundDataLoading = dataFetchProgress.isInitialLoading || dataFetchProgress.isBackgroundLoading;
+
+  useEffect(() => {
+    return subscribeDataFetchState(setDataFetchProgress);
+  }, []);
 
   const normalizeSystemSettings = (raw?: Partial<SystemSettings> | null): SystemSettings => {
     const merged: SystemSettings = {
@@ -1038,14 +1060,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const unsubCitizens = fsWatchCollection<Citizen>(
       FS_COLLECTIONS.CITIZENS,
       (items, removedIds, meta) => {
+        if (meta && !meta.fromCache) {
+          setFirestoreRequestsSyncError(null);
+        }
         if (removedIds && removedIds.length > 0) {
           purgeDeletedIdsEverywhere(removedIds);
         }
         setCitizens(prev => reconcileLiveFirestoreSnapshot(prev, items, 'Citizen_ID', meta, mergeCitizens));
       },
       (err) => {
-        const msg = err?.message || String(err || 'خطأ غير معروف');
-        setFirestoreRequestsSyncError(`تعذر جلب سجل المراجعين من قاعدة البيانات: ${msg}`);
+        // Stale-While-Revalidate: keep already-loaded data visible without flashing error banners on transient hiccups
+        if (citizensRef.current.length === 0 && requestsRef.current.length === 0) {
+          const msg = err?.message || String(err || 'خطأ غير معروف');
+          setFirestoreRequestsSyncError(`تعذر جلب سجل المراجعين من قاعدة البيانات: ${msg}`);
+        }
       }
     );
     unsubs.push(unsubCitizens);
@@ -1069,8 +1097,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
       },
       (err) => {
-        const msg = err?.message || String(err || 'خطأ غير معروف');
-        setFirestoreRequestsSyncError(`تعذر جلب المعاملات الواردة من قاعدة البيانات: ${msg}`);
+        // Stale-While-Revalidate: keep already-loaded data visible without flashing error banners on transient hiccups
+        if (requestsRef.current.length === 0 && citizensRef.current.length === 0) {
+          const msg = err?.message || String(err || 'خطأ غير معروف');
+          setFirestoreRequestsSyncError(`تعذر جلب المعاملات الواردة من قاعدة البيانات: ${msg}`);
+        }
       }
     );
     unsubs.push(unsubRequests);
@@ -1564,15 +1595,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
       window.addEventListener('storage', handleStorageEvent);
 
-      // Lightweight Firebase Firestore catch-up on tab resume (Single Source of Truth — NEVER pull/overwrite from Google Sheets)
+      // Lightweight Stale-While-Revalidate catch-up on tab resume (newest 250 active rows only — zero heavy full-table pulls)
       const handleResumeSync = () => {
         if (document.visibilityState === 'hidden') return;
         if (activeRefreshPromiseRef.current) return;
         const now = Date.now();
-        if (now - lastCatchupAt < 15000) return;
+        if (now - lastCatchupAt < 30000) return;
         lastCatchupAt = now;
         purgeLegacyBrowserBusinessData();
-        fetchAllFromFirestoreNow().catch(() => {});
+        fsRefreshRecentActiveTables(250).catch(() => {});
       };
       window.addEventListener('focus', handleResumeSync);
       window.addEventListener('online', handleResumeSync);
@@ -5123,15 +5154,51 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return { success: true, systemSettings: res.systemSettings };
       }
       if (res.error) {
-        setFirestoreRequestsSyncError(res.error);
+        // Stale-While-Revalidate: preserve already-loaded records cleanly without flashing sync error
+        if (requestsRef.current.length === 0 && citizensRef.current.length === 0) {
+          setFirestoreRequestsSyncError(res.error);
+        }
       }
       return { success: false, error: res.error };
     } catch (e: any) {
       const msg = e?.message || String(e || 'تعذر جلب البيانات من قاعدة البيانات');
-      setFirestoreRequestsSyncError(msg);
+      if (requestsRef.current.length === 0 && citizensRef.current.length === 0) {
+        setFirestoreRequestsSyncError(msg);
+      }
       return { success: false, error: msg };
     } finally {
       setIsFirestoreSyncing(false);
+    }
+  };
+
+  // On-demand full record hydration (fetches heavy scan attachments/images/custom fields ONLY when opening/editing a specific record)
+  const loadFullRequestDetails = async (requestId: string): Promise<OfficeRequest | null> => {
+    const cleanId = String(requestId || '').trim();
+    if (!cleanId) return null;
+    try {
+      const fullReq = await fsFetchFullRequestById(cleanId);
+      if (fullReq) {
+        const activeLocalDeletes = getActiveLocallyPendingDeletes();
+        setRequests(prev => mergeRequests(prev, [fullReq], activeLocalDeletes));
+      }
+      return fullReq;
+    } catch {
+      return null;
+    }
+  };
+
+  const loadFullCitizenDetails = async (citizenId: string): Promise<Citizen | null> => {
+    const cleanId = String(citizenId || '').trim();
+    if (!cleanId) return null;
+    try {
+      const fullCit = await fsFetchFullCitizenById(cleanId);
+      if (fullCit) {
+        const activeLocalDeletes = getActiveLocallyPendingDeletes();
+        setCitizens(prev => mergeCitizens(prev, [fullCit], activeLocalDeletes));
+      }
+      return fullCit;
+    } catch {
+      return null;
     }
   };
 
@@ -5895,6 +5962,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         sheetImportProgress,
         isSupabaseRequestsEmpty,
         importFromGoogleSheetToSupabase,
+        // Staged Read-Only Loading State & On-Demand Full Detail Hydration
+        isBackgroundDataLoading,
+        dataFetchProgress,
+        loadFullRequestDetails,
+        loadFullCitizenDetails,
         // Compatibility alias
         triggerDeveloper3WaySync
       }}

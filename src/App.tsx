@@ -1,4 +1,5 @@
 import React from 'react';
+import { Loader2 } from 'lucide-react';
 import { AppProvider, useApp } from './context/AppContext';
 import { SplashLanding } from './components/SplashLanding';
 import { Navbar } from './components/Navbar';
@@ -57,7 +58,9 @@ const MainAppLayout: React.FC = () => {
     sessionLoadingMessage,
     systemSettings,
     updateSystemSettings,
-    customSections
+    customSections,
+    isBackgroundDataLoading,
+    isFirestoreSyncing
   } = useApp();
 
   const [isCloudSyncing, setIsCloudSyncing] = React.useState(false);
@@ -388,6 +391,20 @@ const MainAppLayout: React.FC = () => {
 
       {/* Live Cloud Sync Health & Transparent Error Alerts */}
       <CloudSyncStatusBanner />
+
+      {/* Gentle Non-Blocking Background Data Loading / Revalidation Indicator (keeps loaded data visible) */}
+      {(isBackgroundDataLoading || isFirestoreSyncing) && !isSessionLoading && (
+        <div
+          className="no-print fixed bottom-12 right-4 z-40 pointer-events-none animate-in fade-in slide-in-from-bottom-2 duration-200"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="flex items-center gap-2 rounded-xl bg-slate-900/90 dark:bg-slate-800/95 text-white px-3.5 py-2 shadow-lg border border-blue-400/30 backdrop-blur-md text-[11px] font-bold">
+            <Loader2 className="w-3.5 h-3.5 text-blue-400 animate-spin shrink-0" />
+            <span>جاري تحميل وتحديث البيانات...</span>
+          </div>
+        </div>
+      )}
 
       {/* Department Entry Welcome Greeting Toast / Notification */}
       {departmentGreeting && (

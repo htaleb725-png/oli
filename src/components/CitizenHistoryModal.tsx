@@ -161,7 +161,8 @@ export const CitizenHistoryModal: React.FC = () => {
     canPrintOfficialCard,
     currentUser,
     systemSettings,
-    addAuditLog
+    addAuditLog,
+    loadFullCitizenDetails
   } = useApp();
 
   const [activeFilter, setActiveFilter] = useState<TimelineFilter>('all');
@@ -176,6 +177,9 @@ export const CitizenHistoryModal: React.FC = () => {
     }
     document.body.classList.add('citizen-history-open');
     setActiveFilter('all');
+    if (selectedCitizenForHistory.Citizen_ID) {
+      loadFullCitizenDetails(selectedCitizenForHistory.Citizen_ID).catch(() => {});
+    }
     return () => {
       document.body.classList.remove('citizen-history-open');
     };
